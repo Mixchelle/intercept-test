@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Teste Input + Replays/Intercept</title>
+
+<script type="text/javascript">
+!function(a,b){var c=window;c.SessionStackKey=a,c[a]=c[a]||{t:b,
+q:[]};for(var d=["start","stop","identify","getSessionId","log","setOnDataCallback","trackEvent"],e=0;e<d.length;e++)!function(b){
+c[a][b]=c[a][b]||function(){c[a].q.push([b].concat([].slice.call(arguments,0)));
+}}(d[e]);var f=document.createElement("script");f.async=1,f.crossOrigin="anonymous",
+f.src="https://cdn.sessionstack.com/sessionstack.js";var g=document.getElementsByTagName("script")[0];
+g.parentNode.insertBefore(f,g)}("SessionStack","64d6c173606147ff81e1cc47c7ff6444");
+</script>
+<!-- End PlaybookUX Replays Code -->
+<!-- Begin Intercept Code-->
+<script type="text/javascript">
+!function(a,b){var c=window;c.InterceptKey=a,c[a]=c[a]||{t:b,
+q:[]};var d=document.createElement("script");d.async=1,d.crossOrigin="anonymous",
+d.src="https://cdn.sessionstack.com/intercept.js",d.setAttribute("data-autostart","1");
+var e=document.getElementsByTagName("script")[0];e.parentNode.insertBefore(d,e);
+}("Intercept","64d6c173606147ff81e1cc47c7ff6444");
+</script>
+<!-- End Intercept Code-->
+ <script>
+(function () {
+  const box = document.getElementById("log");
+  function out(...args) {
+    console.log("[DBG]", ...args);
+    if (box) {
+      box.textContent += "\n" + args.map(a => {
+        try { return typeof a === "string" ? a : JSON.stringify(a); }
+        catch { return String(a); }
+      }).join(" ");
+    }
+  }
+
+  function wrapMethods(obj, name, methods) {
+    if (!obj) return false;
+
+    methods.forEach((m) => {
+      const fn = obj[m];
+      if (typeof fn !== "function") return;
+
+      if (fn.__wrapped) return; // evita wrap duplicado
+
+      const wrapped = function (...args) {
+        out(`${name}.${m}(`, ...args, `)`);
+        try {
+          return fn.apply(this, args);
+        } catch (e) {
+          out(`${name}.${m} threw:`, e);
+          throw e;
+        }
+      };
+      wrapped.__wrapped = true;
+      obj[m] = wrapped;
+    });
+
+    return true;
+  }
+
+  const ssMethods = ["start","stop","identify","getSessionId","log","setOnDataCallback","trackEvent"];
+
+  function tryHook() {
+    const hookedSS = wrapMethods(window.SessionStack, "SessionStack", ssMethods);
+
+    // Intercept: depende do que o intercept.js expõe.
+    // Se ele expõe métodos, você pode listar aqui também.
+    const intercept = window.Intercept;
+    let hookedIntercept = false;
+    if (intercept && typeof intercept === "object") {
+      // tenta envolver qualquer função própria que exista
+      const keys = Object.keys(intercept).filter(k => typeof intercept[k] === "function");
+      if (keys.length) hookedIntercept = wrapMethods(intercept, "Intercept", keys);
+    }
+
+    if (hookedSS) out("Hook OK: SessionStack methods wrapped.");
+    if (hookedIntercept) out("Hook OK: Intercept methods wrapped.");
+    if (!hookedSS && !hookedIntercept) return false;
+
+    return true;
+  }
+
+  // 1) tenta agora
+  if (tryHook()) return;
+
+  // 2) tenta por um tempo (SDK carrega async)
+  let attempts = 0;
+  const timer = setInterval(() => {
+    attempts++;
+    if (tryHook() || attempts > 200) { // ~10s
+      clearInterval(timer);
+      if (attempts > 200) out("Hook timeout: SDK não apareceu a tempo.");
+    }
+  }, 50);
+
+  // 3) extra: loga quando scripts terminam de carregar (se você conseguir pegar os nodes)
+  window.addEventListener("error", (e) => {
+    out("window.error:", e.message || e);
+  });
+})();
+</script>
+
+    <style>
+      body { font-family: system-ui, Arial, sans-serif; padding: 24px; }
+      .card { max-width: 720px; padding: 16px; border: 1px solid #ddd; border-radius: 12px; }
+      label { display:block; margin-bottom: 8px; font-weight: 600; }
+      input { width: 100%; padding: 12px; font-size: 16px; border-radius: 10px; border: 1px solid #bbb; }
+      #log { margin-top: 16px; padding: 12px; border-radius: 10px; background: #f6f6f6; white-space: pre-wrap; }
+      .hint { margin-top: 10px; font-size: 13px; color: #555; }
+    </style>
+  </head>
+
+  <body>
+    <div class="card">
+      <h1 style="margin-top:0;">Teste de clique no input</h1>
+
+      <label for="myInput">Clique aqui:</label>
+      <input id="myInput" type="text" placeholder="Clique e digite..." autocomplete="off" />
+
+      <div class="hint">
+        Abre o console (F12) pra ver os logs também.
+      </div>
+
+      <div id="log">Logs:</div>
+    </div>
+
+
+  </body>
+</html>
